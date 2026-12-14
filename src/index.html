@@ -1,5 +1,122 @@
 <!DOCTYPE html>
 <html lang="th">
-<head><meta charset="UTF-8"><title>CRUD Demo</title></head>
-<body><h1>สวัสดี Azure Static Web Apps</h1></body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>จัดการรายการสินค้า</title>
+<style>
+body{font-family:system-ui,"Noto Sans Thai",sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#1d1d1b}
+h1{font-size:22px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px}
+form .full{grid-column:1/-1}
+label{display:flex;flex-direction:column;font-size:12px;color:#666;gap:4px}
+input{padding:8px;border:1px solid #ccc;border-radius:6px;font:inherit}
+button{padding:8px 14px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;font:inherit}
+button.primary{background:#2f6fed;color:#fff;border-color:#2f6fed}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px;border-bottom:1px solid #e2e2dd}
+.num{text-align:right}
+#msg{color:#d64545;min-height:20px}
+</style>
+</head>
+<body>
+<h1>จัดการรายการสินค้า</h1>
+<div id="msg"></div>
+<form id="form">
+  <label class="full">ชื่อสินค้า<input id="name" required maxlength="80"></label>
+  <label>หมวดหมู่<input id="category" maxlength="40"></label>
+  <label>ราคา (บาท)<input id="price" type="number" min="0" step="0.01" value="0"></label>
+  <label>จำนวนคงเหลือ<input id="qty" type="number" min="0" step="1" value="0"></label>
+  <div class="full">
+    <button class="primary" type="submit" id="submitBtn">เพิ่มรายการ</button>
+    <button type="button" id="cancelBtn" hidden>ยกเลิก</button>
+  </div>
+</form>
+<table>
+  <thead><tr><th>ชื่อ</th><th>หมวดหมู่</th><th class="num">ราคา</th><th class="num">คงเหลือ</th><th></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<script>
+const API = '/data-api/rest/Product';
+const $ = id => document.getElementById(id);
+let items = [], editingId = null;
+
+function msg(t){ $('msg').textContent = t || ''; }
+
+async function api(url, method, body){
+  const res = await fetch(url, {
+    method,
+    headers: {'Content-Type': 'application/json'},
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (!res.ok) throw new Error(method + ' ล้มเหลว (' + res.status + ')');
+  return res.status === 204 ? null : res.json();
+}
+
+async function load(){
+  try {
+    const data = await api(API, 'GET');
+    items = data.value || [];
+    render(); msg('');
+  } catch (e){ msg('โหลดข้อมูลไม่ได้: ' + e.message); }
+}
+
+function render(){
+  const tb = $('rows'); tb.textContent = '';
+  if (!items.length){
+    const tr = document.createElement('tr'), td = document.createElement('td');
+    td.colSpan = 5; td.textContent = 'ยังไม่มีรายการ'; tr.appendChild(td); tb.appendChild(tr); return;
+  }
+  items.forEach(i => {
+    const tr = document.createElement('tr');
+    const add = (t, c) => { const td = document.createElement('td'); td.textContent = t; if (c) td.className = c; tr.appendChild(td); };
+    add(i.name); add(i.category || '-');
+    add(Number(i.price).toLocaleString('th-TH', {minimumFractionDigits: 2}), 'num');
+    add(i.qty, 'num');
+    const td = document.createElement('td'); td.className = 'num';
+    const e = document.createElement('button'); e.textContent = 'แก้ไข'; e.onclick = () => startEdit(i.id);
+    const d = document.createElement('button'); d.textContent = 'ลบ'; d.style.marginLeft = '6px';
+    d.onclick = () => remove(i.id);
+    td.append(e, d); tr.appendChild(td); tb.appendChild(tr);
+  });
+}
+
+function startEdit(id){
+  const i = items.find(x => x.id === id); if (!i) return;
+  editingId = id;
+  $('name').value = i.name; $('category').value = i.category || '';
+  $('price').value = i.price; $('qty').value = i.qty;
+  $('submitBtn').textContent = 'บันทึกการแก้ไข'; $('cancelBtn').hidden = false;
+}
+function resetForm(){
+  editingId = null; $('form').reset(); $('price').value = 0; $('qty').value = 0;
+  $('submitBtn').textContent = 'เพิ่มรายการ'; $('cancelBtn').hidden = true;
+}
+$('cancelBtn').onclick = resetForm;
+
+async function remove(id){
+  if (!confirm('ลบรายการนี้?')) return;
+  try { await api(API + '/id/' + id, 'DELETE'); if (editingId === id) resetForm(); load(); }
+  catch (e){ msg(e.message); }
+}
+
+$('form').onsubmit = async ev => {
+  ev.preventDefault();
+  const data = {
+    name: $('name').value.trim(),
+    category: $('category').value.trim() || null,
+    price: Number($('price').value) || 0,
+    qty: parseInt($('qty').value, 10) || 0
+  };
+  try {
+    if (editingId) await api(API + '/id/' + editingId, 'PATCH', data);
+    else await api(API, 'POST', data);
+    resetForm(); load();
+  } catch (e){ msg(e.message); }
+};
+
+load();
+</script>
+</body>
 </html>
